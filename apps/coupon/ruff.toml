@@ -1,0 +1,6 @@
+# 코드 검사 규칙 
+target-version = "py311"
+line-length = 120 # 기본 88자인데, 앱 코드에서 넘는게 있어서 늘려놓음
+
+[lint]
+select = ["E", "F", "I", "B"]   # 문법 오류, 안 쓰는 코드, import 정렬
