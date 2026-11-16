@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# 앱 폴더 기준으로 실행
+defaults:
+  run:
+    working-directory: apps/coupon
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: ruff 설치
+        run: pip install -r requirements-dev.txt
+      - name: ruff 검사
+        run: ruff check .
+
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    # 테스트용 DB
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: coupon
+          POSTGRES_PASSWORD: coupon
+          POSTGRES_DB: coupon
+        ports:
+          - 5432:5432
+        # DB 준비될 때까지 대기
+        options: >-
+          --health-cmd "pg_isready -U coupon"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # 없으면 테스트가 전부 skip됨
+      TEST_DATABASE_URL: postgresql://coupon:coupon@localhost:5432/coupon
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: 패키지 설치
+        run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: pytest
+        run: python -m pytest -v
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    needs: [lint, test]  # 둘 다 통과해야 빌드
+    steps:
+      - uses: actions/checkout@v7
+      - name: 이미지 빌드
+        run: docker build -t coupon-app:${{ github.sha }} .
