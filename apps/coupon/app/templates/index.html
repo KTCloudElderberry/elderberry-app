@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>선착순 쿠폰</title>
+  <style>
+    body { margin: 0; font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+           background: #f6f7f9; color: #1f2328; display: flex; min-height: 100vh;
+           align-items: center; justify-content: center; }
+    .card { background: #fff; border-radius: 16px; padding: 32px 28px; width: min(360px, 90vw);
+            box-shadow: 0 4px 20px rgba(0,0,0,.06); text-align: center; }
+    h1 { font-size: 20px; margin: 0 0 8px; }
+    .left { color: #57606a; margin-bottom: 24px; }
+    .left b { color: #d1242f; font-size: 22px; }
+    button { width: 100%; padding: 16px; font-size: 17px; font-weight: 700; border: 0;
+             border-radius: 12px; background: #2f6fed; color: #fff; cursor: pointer; }
+    button:hover { background: #2559c9; }
+    button:disabled { background: #e1e4e8; color: #8c959f; cursor: default; }
+    .msg { min-height: 24px; margin-top: 16px; font-weight: 600; }
+    .msg.duplicate { color: #bc4c00; }
+    .foot { margin-top: 28px; font-size: 12px; color: #8c959f; display: none; }
+    .debug .foot { display: block; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1 id="name">선착순 쿠폰</h1>
+    <div class="left">남은 수량 <b id="remaining">-</b> 장</div>
+    <button id="btn">쿠폰 받기</button>
+    <div class="msg" id="msg"></div>
+    <div class="foot">응답 사이트: <span id="site">-</span> · DB: <span id="role">-</span></div>
+  </div>
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    // 시연용: 주소에 ?debug 를 붙이면 응답 사이트와 DB 역할을 보여줌
+    if (new URLSearchParams(location.search).has("debug")) document.body.classList.add("debug");
+
+    // 쿠폰 이름, 남은 수량, 응답 사이트, DB 역할을 화면에 채움
+    async function refresh() {
+      try {
+        const d = await (await fetch("/api/coupons/status")).json();
+        if (d.name) $("name").textContent = d.name;
+        if (d.remaining !== undefined) $("remaining").textContent = d.remaining;
+        $("site").textContent = d.site;
+        $("role").textContent = d.db_role;
+      } catch (e) {
+        $("role").textContent = "unreachable";
+      }
+    }
+
+    // 버튼을 누르면 발급을 요청하고 결과 문구를 보여줌
+    $("btn").addEventListener("click", async () => {
+      $("btn").disabled = true;
+      try {
+        const d = await (await fetch("/api/coupons/issue", { method: "POST" })).json();
+        $("msg").textContent = d.message;
+        $("msg").className = "msg " + d.result;   // duplicate 이면 주황색
+      } catch (e) {
+        $("msg").textContent = "서버에 연결할 수 없습니다.";
+        $("msg").className = "msg";
+      }
+      await refresh();
+      $("btn").disabled = false;
+    });
+
+    refresh();
+  </script>
+</body>
+</html>
