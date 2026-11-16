@@ -1,0 +1,22 @@
+# 로컬 개발용: 앱 + PostgreSQL
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: coupon
+      POSTGRES_PASSWORD: coupon
+      POSTGRES_DB: coupon
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U coupon"]
+      interval: 3s
+      retries: 10
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://coupon:coupon@db:5432/coupon
+      SITE_NAME: local
+      COUPON_TOTAL: "100"
+    ports: ["8000:8000"]
+    depends_on:
+      db: { condition: service_healthy }
