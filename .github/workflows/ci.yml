@@ -61,7 +61,20 @@ jobs:
     name: Build
     runs-on: ubuntu-latest
     needs: [lint, test]  # 둘 다 통과해야 빌드
+    permissions:
+      contents: read
+      packages: write  # GHCR push 권한
+    env:
+      IMAGE: ghcr.io/ktcloudelderberry/coupon-app  # GHCR 주소는 소문자만 가능
     steps:
       - uses: actions/checkout@v7
+      # 태그는 커밋 해시 앞 7자리
       - name: 이미지 빌드
-        run: docker build -t coupon-app:${{ github.sha }} .
+        run: docker build -t $IMAGE:${GITHUB_SHA::7} .
+      # 아래 두 단계는 main에 합쳐졌을 때만 실행 (PR에서는 빌드까지만)
+      - name: GHCR 로그인
+        if: github.event_name == 'push'
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+      - name: 이미지 push
+        if: github.event_name == 'push'
+        run: docker push $IMAGE:${GITHUB_SHA::7}
