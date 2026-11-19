@@ -64,7 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     issue_total = Counter("coupon_issue_total", "Coupon issue attempts by result", ["result", "site"],
                           registry=registry)
     latency = Histogram("http_request_duration_seconds", "HTTP request latency", ["method", "path", "status"],
-                        registry=registry, buckets=(0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5))
+                        registry=registry, buckets=(0.01, 0.025, 0.05, 0.1, 0.25, 0.3, 0.5, 1, 2.5))
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
