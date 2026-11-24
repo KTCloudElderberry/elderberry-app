@@ -11,6 +11,7 @@ pipeline {
         PIP_DISABLE_PIP_VERSION_CHECK = '1'      // pip 새 버전 안내 숨김
         IMAGE = 'ghcr.io/ktcloudelderberry/coupon-app'
         GITOPS_REPO = 'git@github.com:KTCloudElderberry/elderberry-gitops.git'
+    }
 
     stages {
         stage('Lint') {
