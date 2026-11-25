@@ -4,7 +4,6 @@ pipeline {
     options {
         timestamps()                 // 로그에 시간 표시
         disableConcurrentBuilds()    // 같은 브랜치는 한 번에 하나만 (GitOps 커밋 충돌 방지)
-        skipDefaultCheckout()        // 체크아웃은 Source 단계에서 직접 수행
     }
 
     environment {
@@ -18,51 +17,35 @@ pipeline {
     }
 
     stages {
-        // 1. Source: 코드 가져오기
-        stage('Source') {
+        // 1. Lint: 비밀 정보 검사 + 코드 스타일 검사 (코드를 실행하지 않고 읽어서 검사)
+        stage('Lint') {
             steps {
-                script {
-                    def scmVars = checkout scm
-                    env.GIT_COMMIT = scmVars.GIT_COMMIT
-                    env.TAG = scmVars.GIT_COMMIT.take(7)   // 이미지 태그 = 커밋 해시 앞 7자리
-                }
-                sh 'rm -rf .ci-venv gitops image.tar'      // 이전 빌드에서 남은 작업 파일 정리
-            }
-        }
+                sh 'rm -rf .ci-venv gitops image.tar'   // 이전 빌드에서 남은 작업 파일 정리
 
-        // 2. Build: 의존성 설치 (Python은 컴파일 대신 가상환경 구성)
-        stage('Build') {
-            agent {
-                docker {
-                    image 'python:3.11-slim'
-                    reuseNode true   // 실행기를 새로 잡지 않고 지금 작업 공간을 그대로 사용
-                }
-            }
-            steps {
-                sh '''
-                    python -m venv .ci-venv
-                    .ci-venv/bin/pip install --quiet -r apps/coupon/requirements.txt -r apps/coupon/requirements-dev.txt
-                '''
-            }
-        }
-
-        // 3. Test: 비밀 정보 검사 → 코드 검사 → 단위·통합 테스트
-        stage('Test') {
-            steps {
                 script {
-                    // 3-1. 비밀 정보 검사: 토큰·키가 코드에 있으면 실패
+                    // 1-1. 비밀 정보 검사: 토큰·키가 코드에 있으면 실패
                     docker.image(env.GITLEAKS_IMAGE).inside('--entrypoint=') {
                         sh 'gitleaks detect --source . --no-git --config .gitleaks.toml --redact -v'
                     }
 
-                    // 3-2. 코드 검사
+                    // 1-2. 의존성 설치 (가상환경을 한 번 만들고 Test에서도 그대로 사용) + 코드 스타일 검사
                     docker.image('python:3.11-slim').inside {
+                        sh '''
+                            python -m venv .ci-venv
+                            .ci-venv/bin/pip install --quiet -r apps/coupon/requirements.txt -r apps/coupon/requirements-dev.txt
+                        '''
                         dir('apps/coupon') {
                             sh '../../.ci-venv/bin/ruff check .'
                         }
                     }
+                }
+            }
+        }
 
-                    // 3-3. 테스트: 빌드마다 전용 네트워크에 임시 PostgreSQL을 띄움 (호스트 포트를 열지 않음)
+        // 2. Test: 빌드마다 전용 네트워크에 임시 PostgreSQL을 띄워 테스트 (호스트 포트를 열지 않음)
+        stage('Test') {
+            steps {
+                script {
                     def net = "ci-${env.BUILD_TAG}".replaceAll('[^a-zA-Z0-9_.-]', '-')
                     sh "docker network create ${net}"
                     try {
@@ -90,12 +73,21 @@ pipeline {
             }
         }
 
-        // 4. Package: Docker 이미지 생성 → 취약점 검사 → (main만) GHCR 업로드
-        stage('Package') {
+        // 3. Build: Docker 이미지 생성
+        stage('Build') {
             steps {
+                script {
+                    env.TAG = env.GIT_COMMIT.take(7)   // 이미지 태그 = 커밋 해시 앞 7자리
+                }
                 dir('apps/coupon') {
                     sh 'docker build -t $IMAGE:$TAG .'
                 }
+            }
+        }
+
+        // 4. Image Scan: 이미지 취약점 검사
+        stage('Image Scan') {
+            steps {
                 // 이미지를 파일로 저장해서 검사 (Trivy에 Docker 소켓을 주지 않음)
                 sh 'docker save $IMAGE:$TAG -o image.tar'
                 script {
@@ -108,18 +100,6 @@ pipeline {
                               --cache-dir /var/jenkins_home/.trivy-cache
                         '''
                     }
-                    if (env.BRANCH_NAME == 'main') {   // PR에서는 업로드하지 않음
-                        withCredentials([usernamePassword(credentialsId: 'ghcr-push',
-                                                          usernameVariable: 'GHCR_USER',
-                                                          passwordVariable: 'GHCR_TOKEN')]) {
-                            try {
-                                sh 'echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin'
-                                sh 'docker push $IMAGE:$TAG'
-                            } finally {
-                                sh 'docker logout ghcr.io || true'   // 로그인 정보를 Jenkins에 남기지 않음
-                            }
-                        }
-                    }
                 }
             }
             post {
@@ -129,8 +109,26 @@ pipeline {
             }
         }
 
-        // 5. Deploy: GitOps 저장소의 이미지 태그 갱신 (실제 배포는 Argo CD가 감지해 수행)
-        stage('Deploy') {
+        // 5. Push: GHCR에 이미지 업로드 (main만)
+        stage('Push') {
+            when { branch 'main' }   // main에 합쳐졌을 때만 (PR에서는 Image Scan까지만)
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'ghcr-push',
+                                                  usernameVariable: 'GHCR_USER',
+                                                  passwordVariable: 'GHCR_TOKEN')]) {
+                    sh 'echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin'
+                    sh 'docker push $IMAGE:$TAG'
+                }
+            }
+            post {
+                always {
+                    sh 'docker logout ghcr.io || true'   // 로그인 정보를 Jenkins에 남기지 않음
+                }
+            }
+        }
+
+        // 6. Update GitOps: GitOps 저장소의 이미지 태그 갱신 (실제 배포는 Argo CD가 감지해 수행)
+        stage('Update GitOps') {
             when { branch 'main' }
             steps {
                 dir('gitops') {
