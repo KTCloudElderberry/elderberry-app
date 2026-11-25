@@ -2,6 +2,7 @@ FROM python:3.11-slim
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+RUN pip uninstall -y setuptools wheel
 COPY app ./app
 RUN useradd -r -u 10001 appuser
 USER 10001
