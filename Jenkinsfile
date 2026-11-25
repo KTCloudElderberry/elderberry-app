@@ -92,11 +92,11 @@ pipeline {
                 sh 'docker save $IMAGE:$TAG -o image.tar'
                 script {
                     docker.image(env.TRIVY_IMAGE).inside('--entrypoint=') {
-                        // 처음에는 보고만 함 (--exit-code 0). 결과 정리 후 1로 바꿔 실제로 차단
+                        // HIGH/CRITICAL 취약점이 있으면 빌드 실패 (push 전에 차단)
                         sh '''
                             trivy image --input image.tar \
                               --severity HIGH,CRITICAL --ignore-unfixed \
-                              --exit-code 0 --no-progress \
+                              --exit-code 1 --no-progress \
                               --cache-dir /var/jenkins_home/.trivy-cache
                         '''
                     }
