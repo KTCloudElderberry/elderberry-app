@@ -1,0 +1,12 @@
+# gitleaks 설정: 기본 규칙 + CI 작업 폴더 제외
+[extend]
+useDefault = true
+
+[allowlist]
+description = "CI가 작업 공간에 만드는 파일은 검사하지 않음"
+paths = [
+  '''(^|/)\.ci-venv/''',
+  '''(^|/)gitops/''',
+  '''(^|/)\.git/''',
+  '''image\.tar$''',
+]
