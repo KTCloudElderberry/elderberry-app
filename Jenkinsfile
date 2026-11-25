@@ -80,7 +80,7 @@ pipeline {
                     env.TAG = env.GIT_COMMIT.take(7)   // 이미지 태그 = 커밋 해시 앞 7자리
                 }
                 dir('apps/coupon') {
-                    sh 'docker build -t $IMAGE:$TAG .'
+                    sh 'docker build --pull -t $IMAGE:$TAG .'
                 }
             }
         }
