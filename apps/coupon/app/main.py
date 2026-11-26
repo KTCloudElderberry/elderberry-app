@@ -124,7 +124,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/coupons/status")
     def status():
 
-        # S2 리허설용 장애: 쿠버네티스 Pod에서만 500 (CI 테스트 컨테이너에서는 정상 동작)
+        # S2 리허설용 장애 (재촬영): 쿠버네티스 Pod에서만 500 (CI 테스트 컨테이너에서는 정상 동작)
         if os.environ.get("KUBERNETES_SERVICE_HOST"):
             return JSONResponse({"error": "rehearsal failure"}, status_code=500)
         # 여기까지 시나리오용 코드
