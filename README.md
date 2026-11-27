@@ -1,2 +1,2 @@
 # elderberry
-coupon app, CI
+coupon app, Jenkins(CI)
