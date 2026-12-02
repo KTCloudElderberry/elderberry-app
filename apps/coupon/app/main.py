@@ -123,11 +123,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/coupons/status")
     def status():
-
-        # S2 배포 장애 시나리오: 쿠버네티스 Pod에서만 500 (CI 테스트 컨테이너에서는 정상 동작)
-        if os.environ.get("KUBERNETES_SERVICE_HOST"):
-            return JSONResponse({"error": "deploy failure test"}, status_code=500)
-        # 여기까지 시나리오용 코드
         coupon = db.status(pool, COUPON_ID)
         if coupon is None:
             return JSONResponse({"site": s.site, "db_role": "unreachable"}, status_code=503)
